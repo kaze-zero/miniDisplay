@@ -1,0 +1,10 @@
+# Build artifacts
+.build/
+MiniDisplay.app/
+
+# macOS
+.DS_Store
+
+# SwiftPM
+Package.resolved
+.swiftpm/
