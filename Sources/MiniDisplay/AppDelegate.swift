@@ -18,11 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // Always restore the built-in before quitting so the user is never left
-        // with a disabled panel and no way to turn it back on.
-        if !controller.isBuiltinActive() {
-            controller.setBuiltin(enabled: true)
-        }
+        // Restore every display we turned off, so the user is never left with a
+        // disabled panel and no way to turn it back on.
+        controller.restoreAll()
         watcher.stop()
     }
 
@@ -40,32 +38,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshMenu() {
         let menu = NSMenu()
 
-        let builtinActive = controller.isBuiltinActive()
-        let hasExternal = controller.externalDisplaysPresent()
+        let displays = controller.displays()
+        let activeCount = displays.filter { $0.active }.count
 
-        let status = NSMenuItem(
-            title: builtinActive ? "จอหลัก: ทำงานอยู่" : "จอหลัก: ดับอยู่",
-            action: nil, keyEquivalent: "")
-        status.isEnabled = false
-        menu.addItem(status)
+        let header = NSMenuItem(title: "จอภาพ (คลิกเพื่อเปิด/ปิด)", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+
+        for d in displays {
+            let item = NSMenuItem(title: "  \(d.name)",
+                                  action: #selector(toggleDisplay(_:)), keyEquivalent: "")
+            item.target = self
+            item.state = d.active ? .on : .off
+            item.representedObject = NSNumber(value: d.id)
+            // Can't turn off the last active display.
+            item.isEnabled = !(d.active && activeCount <= 1)
+            menu.addItem(item)
+        }
 
         menu.addItem(.separator())
 
-        let auto = NSMenuItem(title: "ดับจอหลักอัตโนมัติเมื่อเสียบจอนอก",
+        let auto = NSMenuItem(title: "ดับจอในตัวอัตโนมัติเมื่อเสียบจอนอก",
                               action: #selector(toggleAuto), keyEquivalent: "")
         auto.target = self
         auto.state = Preferences.autoDisableEnabled ? .on : .off
         menu.addItem(auto)
-
-        let manual = NSMenuItem(
-            title: builtinActive ? "ดับจอหลักเดี๋ยวนี้" : "เปิดจอหลักเดี๋ยวนี้",
-            action: #selector(toggleManual), keyEquivalent: "")
-        manual.target = self
-        // Disabling requires an external display; enabling is always allowed.
-        manual.isEnabled = builtinActive ? hasExternal : true
-        menu.addItem(manual)
-
-        menu.addItem(.separator())
 
         let login = NSMenuItem(title: "เปิดเมื่อล็อกอิน",
                                action: #selector(toggleLogin), keyEquivalent: "")
@@ -85,15 +82,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Actions
 
+    @objc private func toggleDisplay(_ sender: NSMenuItem) {
+        guard let num = sender.representedObject as? NSNumber else { return }
+        let id = num.uint32Value as CGDirectDisplayID
+        let makeActive = (sender.state == .off) // currently off -> enable
+        watcher.noteManualChange()
+        controller.setDisplay(id, enabled: makeActive)
+        refreshMenu()
+    }
+
     @objc private func toggleAuto() {
         Preferences.autoDisableEnabled.toggle()
         watcher.evaluate()
-    }
-
-    @objc private func toggleManual() {
-        let makeActive = !controller.isBuiltinActive()
-        controller.setBuiltin(enabled: makeActive)
-        refreshMenu()
     }
 
     @objc private func toggleLogin() {
