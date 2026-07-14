@@ -56,6 +56,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(item)
         }
 
+        if displays.count > 1 {
+            menu.addItem(.separator())
+
+            let modeHeader = NSMenuItem(title: "เลือกโหมด", action: nil, keyEquivalent: "")
+            modeHeader.isEnabled = false
+            menu.addItem(modeHeader)
+
+            let allTitle = displays.count == 2
+                ? "  ใช้ทั้ง 2 จอพร้อมกัน"
+                : "  เปิดทุกจอพร้อมกัน (\(displays.count) จอ)"
+            let all = NSMenuItem(title: allTitle,
+                                 action: #selector(useAllDisplays), keyEquivalent: "")
+            all.target = self
+            all.state = activeCount == displays.count ? .on : .off
+            menu.addItem(all)
+
+            for d in displays {
+                let item = NSMenuItem(title: "  ใช้เฉพาะ\(d.name)",
+                                      action: #selector(useOnlyDisplay(_:)), keyEquivalent: "")
+                item.target = self
+                item.state = (d.active && activeCount == 1) ? .on : .off
+                item.representedObject = NSNumber(value: d.id)
+                menu.addItem(item)
+            }
+        }
+
         menu.addItem(.separator())
 
         let auto = NSMenuItem(title: "ดับจอในตัวอัตโนมัติเมื่อเสียบจอนอก",
@@ -88,6 +114,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let makeActive = (sender.state == .off) // currently off -> enable
         watcher.noteManualChange()
         controller.setDisplay(id, enabled: makeActive)
+        refreshMenu()
+    }
+
+    @objc private func useOnlyDisplay(_ sender: NSMenuItem) {
+        guard let num = sender.representedObject as? NSNumber else { return }
+        watcher.noteManualChange()
+        controller.useOnly(num.uint32Value as CGDirectDisplayID)
+        refreshMenu()
+    }
+
+    @objc private func useAllDisplays() {
+        watcher.noteManualChange()
+        controller.enableAll()
         refreshMenu()
     }
 
